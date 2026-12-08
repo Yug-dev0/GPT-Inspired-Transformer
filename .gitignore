@@ -1,0 +1,10 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python / Virtual environments
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.ipynb_checkpoints/

@@ -1,0 +1,201 @@
+<p align="center">
+  <img src="assets/banner.jpg" alt="GPT Inspired Transformer Banner" width="100%" />
+</p>
+
+<h1 align="center">GPT Inspired Transformer</h1>
+
+<p align="center">
+  <strong>A 10.82M-parameter Decoder-Only Transformer built from scratch in PyTorch</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/PyTorch-2.6.0-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white" alt="PyTorch 2.6.0" />
+  <img src="https://img.shields.io/badge/Parameters-10.82M-0EA5E9?style=for-the-badge" alt="10.82M Parameters" />
+  <img src="https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge" alt="MIT License" />
+  <a href="https://colab.research.google.com/github/Yug-dev0/GPT-Inspired-Transformer/blob/main/notebooks/Detailed_Explanation.ipynb">
+    <img src="https://img.shields.io/badge/Open%20In-Colab-F9AB00?style=for-the-badge&logo=googlecolab&logoColor=white" alt="Open In Colab" />
+  </a>
+</p>
+
+---
+
+## Overview
+
+**GPT Inspired Transformer** is a clean, modular PyTorch implementation of an autoregressive **decoder-only Transformer** built from scratch. Inspired by *"Attention Is All You Need"* (Vaswani et al., 2017) and OpenAI's *"Language Models are Unsupervised Multitask Learners"* (GPT-2), the model learns character-level linguistic patterns, dialogue structure, and narrative style from the _Classroom of the Elite_ light novel corpus.
+
+### Key Highlights
+
+- **Built from Scratch:** Custom implementations of causal self-attention (`Head`), parallel multi-head attention (`MultiHeadAttention`), feed-forward layers (`FeedForward`), Pre-LN Transformer blocks (`Block`), and autoregressive sampling (`GPTLanguageModel.generate`).
+- **Pre-LN Architecture:** Applies `LayerNorm` before each attention and feed-forward sub-block—plus a final `LayerNorm` before the language modeling head—for smoother gradient flow during training.
+- **Pre-trained Weights Included:** Comes ready to run out of the box with [`model_weights/transformer_model_weights.pth`](model_weights/transformer_model_weights.pth) for instant text generation and evaluation.
+- **Interactive Walkthrough:** Includes [`notebooks/Detailed_Explanation.ipynb`](notebooks/Detailed_Explanation.ipynb), which builds up step-by-step from a Bigram baseline to full multi-head self-attention.
+
+---
+
+## Model Architecture
+
+Unlike the original encoder-decoder Transformer (which uses cross-attention between encoder and decoder), GPT uses a **decoder-only** stack with **causal (lower-triangular) masking** so each token can only attend to itself and previous tokens.
+
+<p align="center">
+  <img src="assets/gpt_architecture.jpg" alt="GPT Inspired Transformer Pre-LN Decoder Architecture" width="48%" />
+  &nbsp;&nbsp;
+  <img src="assets/attention.png" alt="Original Vaswani et al. Transformer Reference Diagram" width="46%" />
+</p>
+
+<p align="center">
+  <em>Left: Implemented Pre-LN Decoder-Only GPT architecture &nbsp;|&nbsp; Right: Original Transformer reference ("Attention Is All You Need")</em>
+</p>
+
+### Hyperparameters (`src/gpt_model/config.py`)
+
+| Component | Setting | Description |
+| :--- | :--- | :--- |
+| **Total Parameters** | `10.82M` (`10,820,458`) | Trainable weights across embeddings, 6 blocks, and LM head |
+| **Context Window (`block_size`)** | `256` | Maximum token context length per sequence |
+| **Batch Size (`batch_size`)** | `64` | Independent sequences processed in parallel |
+| **Embedding Dim (`n_embd`)** | `384` | Token & positional embedding width |
+| **Attention Heads (`n_head`)** | `6` | Parallel attention heads (`head_size = 384 / 6 = 64`) |
+| **Decoder Layers (`n_layer`)** | `6` | Stacked Pre-LN Transformer blocks |
+| **FFN Hidden Size** | `1536` (`4 * n_embd`) | Linear expansion with `ReLU` activation |
+| **Dropout (`dropout`)** | `0.2` | Applied on attention weights, multi-head projection, and FFN |
+| **Optimizer & LR** | `AdamW`, `3e-4` | Trained with cross-entropy loss |
+
+---
+
+## Dataset
+
+The model is trained on [`data/Classroom of the Elite novels 1st year.txt`](data/Classroom%20of%20the%20Elite%20novels%201st%20year.txt) using character-level tokenization (`TextDataset`):
+
+- **Total Characters:** `5,359,238`
+- **Total Lines:** `180,474`
+- **Vocabulary Size:** `106` unique characters (`stoi` / `itos` mappings)
+- **Train / Validation Split:** `90%` training / `10%` validation
+
+---
+
+## Training & Performance
+
+Training was logged on an NVIDIA **A100 GPU** (see [`src/gpt_model/logs.txt`](src/gpt_model/logs.txt)), reducing negative log-likelihood (cross-entropy) loss from **`4.7432`** at initialization down to **`0.8638` (train)** and **`0.9729` (validation)** at step 15,500.
+
+<p align="center">
+  <img src="assets/loss_plot.png" alt="Training and Validation Loss Progression" width="90%" />
+</p>
+
+| Training Step | Train Loss | Validation Loss |
+| :---: | :---: | :---: |
+| `0` | `4.7432` | `4.7415` |
+| `1,000` | `1.2379` | `1.2496` |
+| `5,000` | `0.9338` | `1.0196` |
+| `10,000` | `0.8660` | `0.9762` |
+| `15,500` | `0.8638` | `0.9729` |
+
+---
+
+## Sample Generated Text
+
+Running `test.py` with the pre-trained checkpoint generates character-by-character novel-style prose and dialogue:
+
+> _“What’s up with Tachibana-senpai’s posite tourn for the mess, then?”_
+>
+> _“Don’t get problement. That would’ve also just changed once, right? It was contempting either. I wondered if they came in the handrest.”_
+>
+> _EVents closerously and hold to go in terror. Outcome #1 wouldn’t be wasting the worse unforms about the school alter for an experienced day._
+
+---
+
+## Project Structure
+
+```text
+GPT-Inspired-Transformer/
+├── assets/
+│   ├── banner.jpg                       # Project hero banner
+│   ├── gpt_architecture.jpg             # Pre-LN Decoder-Only GPT diagram
+│   ├── attention.png                    # Vaswani et al. Transformer diagram
+│   └── loss_plot.png                    # Training & validation loss curve
+├── data/
+│   └── Classroom of the Elite novels 1st year.txt
+├── model_weights/
+│   └── transformer_model_weights.pth    # Pre-trained 10.82M-param checkpoint
+├── notebooks/
+│   └── Detailed_Explanation.ipynb       # Step-by-step Colab notebook
+├── src/
+│   └── gpt_model/
+│       ├── model/
+│       │   ├── attention.py             # Causal Head & MultiHeadAttention
+│       │   ├── feed_forward.py          # Position-wise MLP (4x expansion)
+│       │   ├── transformer_block.py     # Pre-LN Decoder Block + Residuals
+│       │   └── gpt.py                   # GPTLanguageModel & generate()
+│       ├── config.py                    # Model & training hyperparameters
+│       ├── data_loader.py               # Character tokenizer & batch loader
+│       ├── trainer.py                   # AdamW training & eval loop
+│       ├── main.py                      # End-to-end training script
+│       ├── test.py                      # Text generation using saved weights
+│       ├── evaluate.py                  # Loss & perplexity evaluation
+│       ├── logs.txt                     # Recorded training metrics
+│       └── requirements.txt             # Python dependencies
+├── LICENSE
+└── README.md
+```
+
+---
+
+## Getting Started
+
+### 1. Navigate to the source directory and create a virtual environment
+
+```bash
+cd src/gpt_model
+python3 -m venv venv
+```
+
+Activate the virtual environment:
+
+- **macOS / Linux:**
+  ```bash
+  source venv/bin/activate
+  ```
+- **Windows (PowerShell / CMD):**
+  ```bat
+  venv\Scripts\activate
+  ```
+
+### 2. Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 3. Run Inference, Evaluation, or Training
+
+```bash
+# Generate 1,000 characters using the pre-trained model weights
+python test.py
+
+# Evaluate train/validation loss and perplexity on the saved checkpoint
+python evaluate.py
+
+# Train the model from scratch (5,000 iterations by default)
+python main.py
+```
+
+---
+
+## Future Improvements
+
+- Upgrade from character-level tokenization to **BPE / subword tokenization** (`tiktoken` or SentencePiece) for stronger long-range coherence.
+- Add **top-k / top-p (nucleus) sampling** and temperature scaling in `GPTLanguageModel.generate`.
+- Support **Apple Silicon MPS** (`torch.backends.mps.is_available()`) alongside CUDA in `config.py`.
+- Add checkpoint saving and CLI flags for custom prompts.
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
+## Author
+
+- **Name:** Yug Patel
+- **Email:** [yug.dev04@gmail.com](mailto:yug.dev04@gmail.com)
+- **GitHub:** [https://github.com/Yug-dev0](https://github.com/Yug-dev0)
