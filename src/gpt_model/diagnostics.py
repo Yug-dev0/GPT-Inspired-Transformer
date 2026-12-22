@@ -40,3 +40,44 @@ def verify_causal_invariance(model: nn.Module, seq_len: int = 12, prefix_len: in
         return float((logits1[:, :prefix_len, :] - logits2[:, :prefix_len, :]).abs().max().item())
     finally:
         model.train(was_training)
+
+
+@torch.no_grad()
+def attention_entropy(model: nn.Module, idx: torch.Tensor) -> list[dict[str, float]]:
+    """Compute mean Shannon entropy (in nats) across each block's causal attention heads."""
+    was_training = model.training
+    model.eval()
+    try:
+        model(idx)
+        block_maps = model.attention_maps()
+    finally:
+        model.train(was_training)
+
+    summary = []
+    for block_idx, heads in enumerate(block_maps):
+        entropies = []
+        for attn in heads:
+            clamped = torch.clamp(attn, min=1e-9)
+            ent = -(clamped * torch.log(clamped)).sum(dim=-1).mean().item()
+            entropies.append(ent)
+        summary.append({
+            "block": block_idx,
+            "num_heads": len(entropies),
+            "mean_entropy_nats": round(sum(entropies) / len(entropies), 4) if entropies else 0.0,
+        })
+    return summary
+
+
+def gradient_norms(model: nn.Module) -> list[dict[str, Any]]:
+    """Summarize L2 gradient and parameter norms after backward()."""
+    out: list[dict[str, Any]] = []
+    for name, param in model.named_parameters():
+        if param.grad is None:
+            continue
+        out.append({
+            "name": name,
+            "param_norm": round(float(param.detach().norm().item()), 5),
+            "grad_norm": round(float(param.grad.detach().norm().item()), 5),
+        })
+    return out
+
