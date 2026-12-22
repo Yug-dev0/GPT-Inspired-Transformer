@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 import torch
 import torch.nn as nn
@@ -74,3 +75,24 @@ def evaluate_split(
         "accuracy": round(total_correct / total_tokens, 4),
         "tokens_evaluated": total_tokens,
     }
+
+
+@torch.no_grad()
+def measure_generation_throughput(model: nn.Module, *, prompt_len: int = 16, new_tokens: int = 64) -> dict[str, float]:
+    """Measure autoregressive generation latency and tokens/sec on the model's device."""
+    was_training = model.training
+    model.eval()
+    device = next(model.parameters()).device
+    idx = torch.zeros((1, prompt_len), dtype=torch.long, device=device)
+    t0 = time.perf_counter()
+    try:
+        model.generate(idx, max_new_tokens=new_tokens)
+    finally:
+        model.train(was_training)
+    elapsed = max(1e-6, time.perf_counter() - t0)
+    return {
+        "new_tokens": new_tokens,
+        "elapsed_sec": round(elapsed, 4),
+        "tokens_per_sec": round(new_tokens / elapsed, 2),
+    }
+
