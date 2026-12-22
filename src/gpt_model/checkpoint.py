@@ -37,3 +37,22 @@ def load_checkpoint(path: str | pathlib.Path, map_location: str | torch.device =
     if isinstance(raw, dict) and "state_dict" in raw and "config" in raw:
         return raw
     return {"format": "raw-state-dict", "state_dict": raw, "config": None, "tokenizer": None, "metrics": {}}
+
+
+def inspect_checkpoint(path: str | pathlib.Path) -> dict[str, Any]:
+    """Summarize checkpoint format, tensor count, parameter elements, and bundled metadata."""
+    ckpt = load_checkpoint(path, map_location="cpu")
+    sd = ckpt["state_dict"]
+    floating = sum(int(t.numel()) for t in sd.values() if t.is_floating_point())
+    file_path = pathlib.Path(path)
+    return {
+        "path": str(file_path),
+        "size_mb": round(file_path.stat().st_size / (1024 * 1024), 2),
+        "format": ckpt.get("format", "unknown"),
+        "tensors": len(sd),
+        "floating_elements": floating,
+        "has_config": ckpt.get("config") is not None,
+        "has_tokenizer": ckpt.get("tokenizer") is not None,
+        "metrics": ckpt.get("metrics", {}),
+    }
+
