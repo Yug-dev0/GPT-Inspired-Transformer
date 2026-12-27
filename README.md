@@ -26,10 +26,11 @@
 
 ### Key Highlights
 
-- **Built from Scratch:** Custom implementations of causal self-attention (`Head`), parallel multi-head attention (`MultiHeadAttention`), feed-forward layers (`FeedForward`), Pre-LN Transformer blocks (`Block`), and autoregressive sampling (`GPTLanguageModel.generate`).
-- **Pre-LN Architecture:** Applies `LayerNorm` before each attention and feed-forward sub-block—plus a final `LayerNorm` before the language modeling head—for smoother gradient flow during training.
-- **Pre-trained Weights Included:** Comes ready to run out of the box with [`model_weights/transformer_model_weights.pth`](model_weights/transformer_model_weights.pth) for instant text generation and evaluation.
-- **Interactive Walkthrough:** Includes [`notebooks/Detailed_Explanation.ipynb`](notebooks/Detailed_Explanation.ipynb), which builds up step-by-step from a Bigram baseline to full multi-head self-attention.
+- **Built from Scratch:** Custom implementations of causal self-attention (`Head`), parallel multi-head attention (`MultiHeadAttention`), feed-forward layers (`FeedForward` supporting `ReLU` & `GELU`), Pre-LN Transformer blocks (`Block`), and autoregressive sampling (`GPTLanguageModel.generate`).
+- **Pre-LN Architecture & Hardware Support:** Applies `LayerNorm` before each attention and feed-forward sub-block—plus a final `LayerNorm` before the language modeling head—and auto-selects **CUDA**, **Apple Silicon MPS**, or CPU via `get_default_device()`.
+- **Dual Tokenizers & Decoding Strategies:** Supports both the 106-char `CharTokenizer` (compatible with the 10.82M checkpoint) and trainable UTF-8 byte-level **`BPETokenizer`**, plus `temperature`, `top-k`, `top-p` (nucleus), repetition penalty, greedy decoding, and token streaming.
+- **Pre-trained Weights Included:** Comes ready to run out of the box with [`model_weights/transformer_model_weights.pth`](model_weights/transformer_model_weights.pth) (`strict=True` verified) alongside portable `gpt-bundle-v1` checkpoints saving config, tokenizer, and metrics.
+- **Unified CLI, Diagnostics & Automated Tests:** Includes [`gpt_model.cli`](src/gpt_model/cli.py), throughput benchmarking, causal-mask invariance & attention-entropy checks, and a comprehensive [`tests/`](tests/) `pytest` suite.
 
 ---
 
@@ -57,9 +58,10 @@ Unlike the original encoder-decoder Transformer (which uses cross-attention betw
 | **Embedding Dim (`n_embd`)** | `384` | Token & positional embedding width |
 | **Attention Heads (`n_head`)** | `6` | Parallel attention heads (`head_size = 384 / 6 = 64`) |
 | **Decoder Layers (`n_layer`)** | `6` | Stacked Pre-LN Transformer blocks |
-| **FFN Hidden Size** | `1536` (`4 * n_embd`) | Linear expansion with `ReLU` activation |
+| **FFN Hidden Size** | `1536` (`4 * n_embd`) | Linear expansion with configurable `ReLU` or `GELU` activation |
 | **Dropout (`dropout`)** | `0.2` | Applied on attention weights, multi-head projection, and FFN |
-| **Optimizer & LR** | `AdamW`, `3e-4` | Trained with cross-entropy loss |
+| **Optimizer & Schedule** | `AdamW` (`weight_decay=0.01`), `3e-4` | Grouped decay (2D weights only), warmup + cosine LR decay, grad clip (`1.0`) |
+| **Accelerators** | Auto (`CUDA` / `MPS` / `CPU`) | Supports NVIDIA GPUs, Apple Silicon MPS, and CPU fallback |
 
 ---
 
