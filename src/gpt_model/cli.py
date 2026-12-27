@@ -8,13 +8,15 @@ import sys
 
 import torch
 
-from .checkpoint import inspect_checkpoint, load_checkpoint
+from .checkpoint import inspect_checkpoint, load_checkpoint, save_checkpoint
 from .config import ModelConfig
 from .data_loader import TextDataset
 from .diagnostics import model_parameter_summary, verify_causal_invariance
+from .metrics import evaluate_split
 from .model.gpt import GPTLanguageModel
 from .sampling import generate_text
-from .tokenizer import CharTokenizer, tokenizer_from_dict
+from .tokenizer import CharTokenizer, build_tokenizer, tokenizer_from_dict
+from .trainer import Trainer
 
 
 def _load_model_and_tokenizer(args: argparse.Namespace):
@@ -80,6 +82,96 @@ def _cmd_generate(args: argparse.Namespace) -> None:
         print(out)
 
 
+def _cmd_eval(args: argparse.Namespace) -> None:
+    model, tok, cfg = _load_model_and_tokenizer(args)
+    text = pathlib.Path(args.data or cfg.data_path).read_text(encoding="utf-8")
+    tokens = torch.tensor(tok.encode(text), dtype=torch.long)
+    split_idx = int(0.9 * len(tokens))
+    data_map = {"train": tokens[:split_idx], "val": tokens[split_idx:]}
+
+    target_splits = ["train", "val"] if args.split == "both" else [args.split]
+    report = {}
+    for split in target_splits:
+        report[split] = evaluate_split(
+            model,
+            data_map[split],
+            cfg.block_size,
+            batch_size=args.batch_size,
+            max_chunks=args.max_chunks,
+            device=cfg.device,
+        )
+    print(json.dumps(report, indent=2))
+
+
+def _cmd_train(args: argparse.Namespace) -> None:
+    device = args.device or ModelConfig().device
+    cfg = ModelConfig(
+        block_size=args.block_size,
+        batch_size=args.batch_size,
+        max_iters=args.max_iters,
+        eval_interval=max(1, args.eval_interval),
+        eval_iters=max(1, args.eval_iters),
+        n_embd=args.n_embd,
+        n_head=args.n_head,
+        n_layer=args.n_layer,
+        dropout=args.dropout,
+        activation=args.activation,
+        learning_rate=args.lr,
+        device=device,
+    )
+    text = pathlib.Path(args.data or cfg.data_path).read_text(encoding="utf-8")
+    if args.max_chars is not None:
+        text = text[: args.max_chars]
+
+    tok = build_tokenizer(args.tokenizer, text, vocab_size=args.bpe_vocab_size)
+    encoded = torch.tensor(tok.encode(text), dtype=torch.long)
+    n = int(0.9 * len(encoded))
+
+    ds = TextDataset(cfg)
+    ds.vocab_size = tok.vocab_size
+    ds.train_data = encoded[:n]
+    ds.val_data = encoded[n:]
+
+    torch.manual_seed(cfg.seed)
+    model = GPTLanguageModel(cfg, tok.vocab_size).to(device)
+    summary = Trainer(model, ds, cfg).train(verbose=not args.quiet)
+
+    if args.save:
+        save_checkpoint(
+            args.save,
+            state_dict=model.state_dict(),
+            config_dict=cfg.to_dict(),
+            tokenizer_dict=tok.to_dict(),
+            metrics=summary,
+        )
+
+    print(json.dumps({
+        "tokenizer": tok.kind,
+        "vocab_size": tok.vocab_size,
+        "params": model.num_parameters(),
+        "training": summary,
+    }, indent=2))
+
+
+def _cmd_tokenize(args: argparse.Namespace) -> None:
+    text = pathlib.Path(args.data or ModelConfig().data_path).read_text(encoding="utf-8")
+    if args.max_chars is not None:
+        text = text[: args.max_chars]
+    tok = build_tokenizer(args.kind, text, vocab_size=args.vocab_size)
+    if args.out:
+        tok.save(args.out)
+    sample_text = args.sample or text[:80]
+    ids = tok.encode(sample_text)
+    print(json.dumps({
+        "kind": tok.kind,
+        "vocab_size": tok.vocab_size,
+        "sample_chars": len(sample_text),
+        "sample_tokens": len(ids),
+        "compression_ratio": round(len(sample_text) / max(1, len(ids)), 3),
+        "roundtrip_ok": tok.decode(ids) == sample_text,
+    }, indent=2))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="CLI for GPT-Inspired-Transformer.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -103,6 +195,45 @@ def build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument("--device", default="cpu")
     p_gen.add_argument("--stream", action="store_true")
     p_gen.set_defaults(func=_cmd_generate)
+
+    p_eval = sub.add_parser("eval", help="Evaluate chunked NLL, perplexity, BPC, and accuracy.")
+    p_eval.add_argument("--weights", default=None)
+    p_eval.add_argument("--data", default=None)
+    p_eval.add_argument("--split", choices=("train", "val", "both"), default="val")
+    p_eval.add_argument("--batch-size", type=int, default=32)
+    p_eval.add_argument("--max-chunks", type=int, default=32)
+    p_eval.add_argument("--device", default="cpu")
+    p_eval.set_defaults(func=_cmd_eval)
+
+    p_train = sub.add_parser("train", help="Train a configured GPT model with Char or BPE tokenizer.")
+    p_train.add_argument("--data", default=None)
+    p_train.add_argument("--max-chars", type=int, default=None)
+    p_train.add_argument("--tokenizer", choices=("char", "bpe"), default="char")
+    p_train.add_argument("--bpe-vocab-size", type=int, default=320)
+    p_train.add_argument("--block-size", type=int, default=64)
+    p_train.add_argument("--batch-size", type=int, default=16)
+    p_train.add_argument("--max-iters", type=int, default=200)
+    p_train.add_argument("--eval-interval", type=int, default=50)
+    p_train.add_argument("--eval-iters", type=int, default=10)
+    p_train.add_argument("--n-embd", type=int, default=128)
+    p_train.add_argument("--n-head", type=int, default=4)
+    p_train.add_argument("--n-layer", type=int, default=4)
+    p_train.add_argument("--dropout", type=float, default=0.1)
+    p_train.add_argument("--activation", choices=("relu", "gelu"), default="relu")
+    p_train.add_argument("--lr", type=float, default=3e-4)
+    p_train.add_argument("--device", default="cpu")
+    p_train.add_argument("--save", default=None)
+    p_train.add_argument("--quiet", action="store_true")
+    p_train.set_defaults(func=_cmd_train)
+
+    p_tok = sub.add_parser("tokenize", help="Build and inspect a Char or BPE tokenizer on the corpus.")
+    p_tok.add_argument("--kind", choices=("char", "bpe"), default="bpe")
+    p_tok.add_argument("--data", default=None)
+    p_tok.add_argument("--max-chars", type=int, default=20000)
+    p_tok.add_argument("--vocab-size", type=int, default=320)
+    p_tok.add_argument("--sample", default=None)
+    p_tok.add_argument("--out", default=None)
+    p_tok.set_defaults(func=_cmd_tokenize)
 
     return parser
 
