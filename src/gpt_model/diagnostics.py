@@ -102,3 +102,31 @@ def top_attended_positions(model: nn.Module, idx: torch.Tensor, *, block_idx: in
     return results
 
 
+@torch.no_grad()
+def weight_health_report(model: nn.Module) -> dict[str, Any]:
+    """Check all parameters for NaN/Inf and summarize global mean/std/max magnitudes."""
+    nan_params = []
+    inf_params = []
+    total = 0
+    sum_sq = 0.0
+    max_abs = 0.0
+    for name, param in model.named_parameters():
+        data = param.detach().float()
+        if torch.isnan(data).any():
+            nan_params.append(name)
+        if torch.isinf(data).any():
+            inf_params.append(name)
+        total += data.numel()
+        sum_sq += float((data ** 2).sum().item())
+        max_abs = max(max_abs, float(data.abs().max().item()))
+    rms = (sum_sq / max(1, total)) ** 0.5
+    return {
+        "healthy": not nan_params and not inf_params,
+        "nan_params": nan_params,
+        "inf_params": inf_params,
+        "rms_weight": round(rms, 5),
+        "max_abs_weight": round(max_abs, 5),
+    }
+
+
+
