@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import pathlib
 import time
 from typing import Any
 
@@ -89,6 +90,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--out", default=None, help="Optional file path to save Markdown or JSON report")
     args = parser.parse_args(argv)
 
     rows = [
@@ -96,10 +98,12 @@ def main(argv: list[str] | None = None) -> None:
         for preset in args.presets
     ]
 
-    if args.json:
-        print(json.dumps(rows, indent=2))
-    else:
-        print(format_markdown(rows))
+    output = json.dumps(rows, indent=2) if args.json else format_markdown(rows)
+    if args.out:
+        target = pathlib.Path(args.out)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(output + "\n", encoding="utf-8")
+    print(output)
 
 
 if __name__ == "__main__":
