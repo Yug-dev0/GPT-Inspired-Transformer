@@ -39,6 +39,16 @@ class GPTLanguageModel(nn.Module):
         """Return total scalar parameter count (excluding non-parameter buffers such as `tril`)."""
         return sum(p.numel() for p in self.parameters() if (not trainable_only or p.requires_grad))
 
+    @classmethod
+    def from_pretrained(cls, weights_path, config, vocab_size):
+        """Instantiate `GPTLanguageModel` and load weights strictly onto `config.device`."""
+        model = cls(config, vocab_size)
+        state = torch.load(weights_path, map_location=config.device, weights_only=True)
+        if isinstance(state, dict) and "state_dict" in state:
+            state = state["state_dict"]
+        model.load_state_dict(state, strict=True)
+        return model.to(config.device)
+
     def attention_maps(self):
         """Collect per-block causal attention weight tensors from the latest forward pass."""
         return [block.sa.attention_maps() for block in self.blocks]
