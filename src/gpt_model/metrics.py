@@ -96,3 +96,24 @@ def measure_generation_throughput(model: nn.Module, *, prompt_len: int = 16, new
         "tokens_per_sec": round(new_tokens / elapsed, 2),
     }
 
+
+def loss_summary(history: dict[str, list[float]]) -> dict[str, float | int | None]:
+    """Summarize initial, minimum, and final validation/training losses from a Trainer history dict."""
+    vals = history.get("val_loss", [])
+    trains = history.get("train_loss", [])
+    steps = history.get("steps", [])
+    if not vals:
+        return {"evaluations": 0, "best_val_loss": None, "best_step": None, "reduction_pct": None}
+    best_idx = min(range(len(vals)), key=lambda i: vals[i])
+    initial = vals[0]
+    reduction = ((initial - vals[best_idx]) / initial * 100.0) if initial > 0 else 0.0
+    return {
+        "evaluations": len(vals),
+        "initial_val_loss": round(initial, 4),
+        "best_val_loss": round(vals[best_idx], 4),
+        "final_train_loss": round(trains[-1], 4) if trains else None,
+        "best_step": int(steps[best_idx]) if steps else best_idx,
+        "reduction_pct": round(reduction, 2),
+    }
+
+
