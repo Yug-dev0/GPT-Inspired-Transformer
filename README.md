@@ -92,6 +92,14 @@ Training was logged on an NVIDIA **A100 GPU** (see [`src/gpt_model/logs.txt`](sr
 | `10,000` | `0.8660` | `0.9762` |
 | `15,500` | `0.8638` | `0.9729` |
 
+Chunked validation evaluation on the 10.82M weights (`gpt_model.cli eval --split val`) also measures **2.613 perplexity**, **1.3857 bits per character (BPC)**, and **70.7% next-character accuracy**, while [`scripts/plot_training.py`](scripts/plot_training.py) regenerates loss curves headlessly from `src/gpt_model/logs.txt`.
+
+### Model Diagnostics & Telemetry
+
+- **Causal Mask Verification:** `verify_causal_invariance()` confirms `0.0` maximum logit drift when future tokens change.
+- **Attention Inspection:** `attention_entropy()` and `top_attended_positions()` report per-block Shannon entropy and head focus via `Head.last_attn`.
+- **Weight & Convergence Health:** `weight_health_report()` checks for NaN/Inf and RMS weight magnitude; `loss_summary()` summarizes NLL reduction across runs.
+
 ---
 
 ## Sample Generated Text
