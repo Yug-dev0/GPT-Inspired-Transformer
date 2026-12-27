@@ -81,3 +81,24 @@ def gradient_norms(model: nn.Module) -> list[dict[str, Any]]:
         })
     return out
 
+
+@torch.no_grad()
+def top_attended_positions(model: nn.Module, idx: torch.Tensor, *, block_idx: int = 0, top_k: int = 3) -> list[list[int]]:
+    """Return top-k attended key indices for the final query token across each head in `block_idx`."""
+    was_training = model.training
+    model.eval()
+    try:
+        model(idx)
+        maps = model.attention_maps()[block_idx]
+    finally:
+        model.train(was_training)
+
+    results: list[list[int]] = []
+    for attn in maps:
+        last_row = attn[0, -1]
+        k = min(top_k, last_row.shape[0])
+        _, indices = torch.topk(last_row, k)
+        results.append([int(i.item()) for i in indices])
+    return results
+
+
