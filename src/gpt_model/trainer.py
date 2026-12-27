@@ -100,9 +100,12 @@ class Trainer:
 
         if best_state is not None:
             self.model.load_state_dict(best_state)
+        elapsed = max(1e-6, time.perf_counter() - t0)
+        tokens_seen = self.config.max_iters * self.config.batch_size * self.config.block_size
         return {
             "best_val_loss": best_val,
             "final_train_loss": self.history["train_loss"][-1] if self.history["train_loss"] else None,
             "final_val_loss": self.history["val_loss"][-1] if self.history["val_loss"] else None,
-            "elapsed_sec": round(time.perf_counter() - t0, 3),
+            "elapsed_sec": round(elapsed, 3),
+            "tokens_per_sec": round(tokens_seen / elapsed, 1),
         }
