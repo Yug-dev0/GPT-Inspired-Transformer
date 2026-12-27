@@ -11,7 +11,12 @@ import torch
 from .checkpoint import inspect_checkpoint, load_checkpoint, save_checkpoint
 from .config import ModelConfig
 from .data_loader import TextDataset
-from .diagnostics import model_parameter_summary, verify_causal_invariance
+from .diagnostics import (
+    attention_entropy,
+    model_parameter_summary,
+    top_attended_positions,
+    verify_causal_invariance,
+)
 from .metrics import evaluate_split
 from .model.gpt import GPTLanguageModel
 from .sampling import generate_text
@@ -124,13 +129,7 @@ def _cmd_train(args: argparse.Namespace) -> None:
         text = text[: args.max_chars]
 
     tok = build_tokenizer(args.tokenizer, text, vocab_size=args.bpe_vocab_size)
-    encoded = torch.tensor(tok.encode(text), dtype=torch.long)
-    n = int(0.9 * len(encoded))
-
-    ds = TextDataset(cfg)
-    ds.vocab_size = tok.vocab_size
-    ds.train_data = encoded[:n]
-    ds.val_data = encoded[n:]
+    ds = TextDataset.from_tokenizer(cfg, tok, text)
 
     torch.manual_seed(cfg.seed)
     model = GPTLanguageModel(cfg, tok.vocab_size).to(device)
@@ -169,6 +168,17 @@ def _cmd_tokenize(args: argparse.Namespace) -> None:
         "sample_tokens": len(ids),
         "compression_ratio": round(len(sample_text) / max(1, len(ids)), 3),
         "roundtrip_ok": tok.decode(ids) == sample_text,
+    }, indent=2))
+
+
+def _cmd_diagnostics(args: argparse.Namespace) -> None:
+    model, tok, cfg = _load_model_and_tokenizer(args)
+    ids = tok.encode(args.prompt)[: cfg.block_size]
+    idx = torch.tensor([ids], dtype=torch.long, device=cfg.device)
+    print(json.dumps({
+        "causal_max_diff": verify_causal_invariance(model),
+        "attention_entropy": attention_entropy(model, idx),
+        "block0_top_attended": top_attended_positions(model, idx, block_idx=0, top_k=3),
     }, indent=2))
 
 
@@ -234,6 +244,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_tok.add_argument("--sample", default=None)
     p_tok.add_argument("--out", default=None)
     p_tok.set_defaults(func=_cmd_tokenize)
+
+    p_diag = sub.add_parser("diagnostics", help="Inspect causal invariance and attention entropy on a prompt.")
+    p_diag.add_argument("--weights", default=None)
+    p_diag.add_argument("--data", default=None)
+    p_diag.add_argument("--prompt", default="Ayanokoji ")
+    p_diag.add_argument("--device", default="cpu")
+    p_diag.set_defaults(func=_cmd_diagnostics)
 
     return parser
 
