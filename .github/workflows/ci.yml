@@ -21,3 +21,5 @@ jobs:
         run: MPLBACKEND=Agg python3 -m pytest -v
       - name: Smoke check unified CLI
         run: PYTHONPATH=src python3 -m gpt_model.cli --help
+      - name: Verify repository integrity
+        run: python3 scripts/verify_repo.py --quick
