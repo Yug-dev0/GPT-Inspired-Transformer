@@ -16,11 +16,12 @@ from .diagnostics import (
     model_parameter_summary,
     top_attended_positions,
     verify_causal_invariance,
+    weight_health_report,
 )
-from .metrics import evaluate_split
+from .metrics import evaluate_split, loss_summary
 from .model.gpt import GPTLanguageModel
-from .sampling import generate_text
-from .tokenizer import CharTokenizer, build_tokenizer, tokenizer_from_dict
+from .sampling import generate_text, greedy_decode
+from .tokenizer import CharTokenizer, build_tokenizer, compression_report, tokenizer_from_dict
 from .trainer import Trainer
 
 
@@ -64,6 +65,10 @@ def _cmd_info(args: argparse.Namespace) -> None:
 
 def _cmd_generate(args: argparse.Namespace) -> None:
     model, tok, _ = _load_model_and_tokenizer(args)
+
+    if args.greedy:
+        print(greedy_decode(model, tok, prompt=args.prompt, max_new_tokens=args.max_new_tokens))
+        return
 
     def _printer(piece: str) -> None:
         sys.stdout.write(piece)
@@ -133,7 +138,9 @@ def _cmd_train(args: argparse.Namespace) -> None:
 
     torch.manual_seed(cfg.seed)
     model = GPTLanguageModel(cfg, tok.vocab_size).to(device)
-    summary = Trainer(model, ds, cfg).train(verbose=not args.quiet)
+    trainer = Trainer(model, ds, cfg)
+    summary = trainer.train(verbose=not args.quiet)
+    history_stats = loss_summary(trainer.history)
 
     if args.save:
         save_checkpoint(
@@ -148,7 +155,7 @@ def _cmd_train(args: argparse.Namespace) -> None:
         "tokenizer": tok.kind,
         "vocab_size": tok.vocab_size,
         "params": model.num_parameters(),
-        "training": summary,
+        "training": {**summary, **history_stats},
     }, indent=2))
 
 
@@ -161,14 +168,8 @@ def _cmd_tokenize(args: argparse.Namespace) -> None:
         tok.save(args.out)
     sample_text = args.sample or text[:80]
     ids = tok.encode(sample_text)
-    print(json.dumps({
-        "kind": tok.kind,
-        "vocab_size": tok.vocab_size,
-        "sample_chars": len(sample_text),
-        "sample_tokens": len(ids),
-        "compression_ratio": round(len(sample_text) / max(1, len(ids)), 3),
-        "roundtrip_ok": tok.decode(ids) == sample_text,
-    }, indent=2))
+    report = compression_report(tok, sample_text)
+    print(json.dumps({**report, "roundtrip_ok": tok.decode(ids) == sample_text}, indent=2))
 
 
 def _cmd_diagnostics(args: argparse.Namespace) -> None:
@@ -176,6 +177,7 @@ def _cmd_diagnostics(args: argparse.Namespace) -> None:
     ids = tok.encode(args.prompt)[: cfg.block_size]
     idx = torch.tensor([ids], dtype=torch.long, device=cfg.device)
     print(json.dumps({
+        "weight_health": weight_health_report(model),
         "causal_max_diff": verify_causal_invariance(model),
         "attention_entropy": attention_entropy(model, idx),
         "block0_top_attended": top_attended_positions(model, idx, block_idx=0, top_k=3),
@@ -203,6 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument("--repetition-penalty", type=float, default=1.0)
     p_gen.add_argument("--seed", type=int, default=1337)
     p_gen.add_argument("--device", default="cpu")
+    p_gen.add_argument("--greedy", action="store_true", help="Use deterministic argmax decoding")
     p_gen.add_argument("--stream", action="store_true")
     p_gen.set_defaults(func=_cmd_generate)
 
