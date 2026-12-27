@@ -1,9 +1,12 @@
 PYTHON ?= python3
 
-.PHONY: test info generate evaluate train benchmark clean
+.PHONY: test verify info generate evaluate train benchmark clean
 
 test:
 	$(PYTHON) -m pytest -v
+
+verify:
+	$(PYTHON) scripts/verify_repo.py --quick
 
 info:
 	PYTHONPATH=src $(PYTHON) -m gpt_model.cli info
