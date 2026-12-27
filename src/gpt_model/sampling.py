@@ -117,3 +117,53 @@ def generate_text(
 
     return tokenizer.decode(idx[0].tolist())
 
+
+@torch.no_grad()
+def greedy_decode(model: nn.Module, tokenizer, *, prompt: str = "", max_new_tokens: int = 100) -> str:
+    """Deterministically decode tokens by selecting argmax logits at each step."""
+    was_training = model.training
+    model.eval()
+    device = next(model.parameters()).device
+    block_size = model.config.block_size
+    ids = tokenizer.encode(prompt) if prompt else [0]
+    idx = torch.tensor([ids], dtype=torch.long, device=device)
+    try:
+        for _ in range(max_new_tokens):
+            cond = idx[:, -block_size:]
+            logits, _ = model(cond)
+            next_tok = logits[:, -1, :].argmax(dim=-1, keepdim=True)
+            idx = torch.cat((idx, next_tok), dim=1)
+    finally:
+        model.train(was_training)
+    return tokenizer.decode(idx[0].tolist())
+
+
+def batch_generate_texts(
+    model: nn.Module,
+    tokenizer,
+    prompts: list[str],
+    *,
+    max_new_tokens: int = 100,
+    temperature: float = 1.0,
+    top_k: int | None = None,
+    top_p: float | None = None,
+    repetition_penalty: float = 1.0,
+    seed: int = 1337,
+) -> list[str]:
+    """Generate completions for multiple string prompts cleanly."""
+    return [
+        generate_text(
+            model,
+            tokenizer,
+            prompt=p,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            top_k=top_k,
+            top_p=top_p,
+            repetition_penalty=repetition_penalty,
+            seed=seed + offset,
+        )
+        for offset, p in enumerate(prompts)
+    ]
+
+
