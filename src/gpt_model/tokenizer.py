@@ -134,6 +134,13 @@ class BPETokenizer:
         target.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
         return target
 
+    def vocab_table(self) -> list[dict[str, Any]]:
+        """Return token id and byte/text representation entries."""
+        return [
+            {"id": idx, "bytes": list(raw), "text": raw.decode("utf-8", errors="replace")}
+            for idx, raw in sorted(self.vocab.items())
+        ]
+
 
 def tokenizer_from_dict(payload: dict[str, Any]) -> CharTokenizer | BPETokenizer:
     """Reconstruct either a CharTokenizer or BPETokenizer from serialized dict."""
@@ -141,6 +148,22 @@ def tokenizer_from_dict(payload: dict[str, Any]) -> CharTokenizer | BPETokenizer
     if kind == "bpe":
         return BPETokenizer.from_dict(payload)
     return CharTokenizer.from_dict(payload)
+
+
+def compression_report(tokenizer: CharTokenizer | BPETokenizer, text: str) -> dict[str, Any]:
+    """Measure token compression efficiency relative to raw characters and UTF-8 bytes."""
+    encoded = tokenizer.encode(text)
+    raw_bytes = len(text.encode("utf-8"))
+    tok_count = max(1, len(encoded))
+    return {
+        "kind": tokenizer.kind,
+        "vocab_size": tokenizer.vocab_size,
+        "chars": len(text),
+        "utf8_bytes": raw_bytes,
+        "tokens": len(encoded),
+        "chars_per_token": round(len(text) / tok_count, 3),
+        "bytes_per_token": round(raw_bytes / tok_count, 3),
+    }
 
 
 def build_tokenizer(kind: str, text: str, *, vocab_size: int = 320) -> CharTokenizer | BPETokenizer:
