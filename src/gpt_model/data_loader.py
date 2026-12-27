@@ -40,6 +40,22 @@ class TextDataset:
         self.val_data = data[n:]
         return self
 
+    @classmethod
+    def from_tokenizer(cls, config, tokenizer, text, train_ratio=0.9):
+        """Construct a TextDataset from an external CharTokenizer or BPETokenizer."""
+        if not text:
+            raise ValueError("Cannot build TextDataset from empty text")
+        ds = cls(config)
+        ds.raw_length = len(text)
+        ds.vocab_size = tokenizer.vocab_size
+        ds.stoi = getattr(tokenizer, "stoi", None)
+        ds.itos = getattr(tokenizer, "itos", None)
+        encoded = torch.tensor(tokenizer.encode(text), dtype=torch.long)
+        n = int(train_ratio * len(encoded))
+        ds.train_data = encoded[:n]
+        ds.val_data = encoded[n:]
+        return ds
+
     def encode(self, s):
         if self.stoi is None:
             raise ValueError("Vocabulary has not been initialized; call load_data() first")
