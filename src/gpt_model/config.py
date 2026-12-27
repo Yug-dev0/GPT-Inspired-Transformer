@@ -1,3 +1,4 @@
+import json
 import pathlib
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -59,4 +60,14 @@ class ModelConfig:
         known = {f for f in cls.__dataclass_fields__}
         filtered = {k: v for k, v in payload.items() if k in known}
         return cls(**filtered)
+
+    def save_json(self, path: str | pathlib.Path) -> pathlib.Path:
+        target = pathlib.Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        return target
+
+    @classmethod
+    def load_json(cls, path: str | pathlib.Path) -> "ModelConfig":
+        return cls.from_dict(json.loads(pathlib.Path(path).read_text(encoding="utf-8")))
 
