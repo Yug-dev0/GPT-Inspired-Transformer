@@ -118,6 +118,7 @@ Running `test.py` with the pre-trained checkpoint generates character-by-charact
 
 ```text
 GPT-Inspired-Transformer/
+├── .github/workflows/ci.yml             # Lint, pytest, and CLI verification CI
 ├── assets/
 │   ├── banner.jpg                       # Project hero banner
 │   ├── gpt_architecture.jpg             # Pre-LN Decoder-Only GPT diagram
@@ -129,22 +130,37 @@ GPT-Inspired-Transformer/
 │   └── transformer_model_weights.pth    # Pre-trained 10.82M-param checkpoint
 ├── notebooks/
 │   └── Detailed_Explanation.ipynb       # Step-by-step Colab notebook
+├── scripts/
+│   ├── plot_training.py                 # Headless training curve plotter from logs.txt
+│   └── verify_repo.py                   # Checkpoint, causal mask & repo integrity checker
 ├── src/
 │   └── gpt_model/
 │       ├── model/
-│       │   ├── attention.py             # Causal Head & MultiHeadAttention
-│       │   ├── feed_forward.py          # Position-wise MLP (4x expansion)
+│       │   ├── attention.py             # Causal Head (with last_attn) & MultiHeadAttention
+│       │   ├── feed_forward.py          # Position-wise MLP (ReLU / GELU)
 │       │   ├── transformer_block.py     # Pre-LN Decoder Block + Residuals
-│       │   └── gpt.py                   # GPTLanguageModel & generate()
-│       ├── config.py                    # Model & training hyperparameters
-│       ├── data_loader.py               # Character tokenizer & batch loader
-│       ├── trainer.py                   # AdamW training & eval loop
-│       ├── main.py                      # End-to-end training script
-│       ├── test.py                      # Text generation using saved weights
-│       ├── evaluate.py                  # Loss & perplexity evaluation
+│       │   └── gpt.py                   # GPTLanguageModel, from_pretrained, & generate()
+│       ├── config.py                    # ModelConfig, MPS/CUDA/CPU auto-device, JSON I/O
+│       ├── data_loader.py               # Corpus & tokenizer-backed batch loader
+│       ├── tokenizer.py                 # CharTokenizer, BPETokenizer, compression_report
+│       ├── sampling.py                  # Temperature, top-k, top-p, repetition penalty, greedy
+│       ├── checkpoint.py                # Raw .pth & gpt-bundle-v1 checkpoint serialization
+│       ├── metrics.py                   # Perplexity, BPC, accuracy, split eval & throughput
+│       ├── diagnostics.py               # Param audit, causal check, entropy & weight health
+│       ├── trainer.py                   # Grouped AdamW, warmup+cosine LR, early stopping
+│       ├── cli.py                       # Unified CLI (info, generate, eval, train, tokenize, diagnostics)
+│       ├── benchmark.py                 # Throughput benchmark across model presets
+│       ├── main.py                      # Standalone training CLI script
+│       ├── test.py                      # Standalone pre-trained sampling CLI script
+│       ├── evaluate.py                  # Standalone checkpoint evaluation script
 │       ├── logs.txt                     # Recorded training metrics
-│       └── requirements.txt             # Python dependencies
+│       └── requirements.txt             # Clean UTF-8 dependencies
+├── tests/                               # Comprehensive pytest unit & integration suite
+├── CONTRIBUTING.md
 ├── LICENSE
+├── Makefile                             # test, info, generate, evaluate, train, benchmark targets
+├── pyproject.toml                       # Package & pytest/ruff configuration
+├── requirements.txt                     # Root dependencies
 └── README.md
 ```
 
