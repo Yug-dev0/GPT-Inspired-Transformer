@@ -168,51 +168,57 @@ GPT-Inspired-Transformer/
 
 ## Getting Started
 
-### 1. Navigate to the source directory and create a virtual environment
+### 1. Create a virtual environment & install dependencies
 
 ```bash
-cd src/gpt_model
-python3 -m venv venv
+python3 -m venv .venv
+source .venv/bin/activate      # On Windows: .venv\Scripts\activate
+pip install -e ".[dev]"        # Or: pip install -r requirements.txt
 ```
 
-Activate the virtual environment:
-
-- **macOS / Linux:**
-  ```bash
-  source venv/bin/activate
-  ```
-- **Windows (PowerShell / CMD):**
-  ```bat
-  venv\Scripts\activate
-  ```
-
-### 2. Install dependencies
+### 2. Unified CLI Workflows (`gpt_model.cli`)
 
 ```bash
-pip install -r requirements.txt
+# Inspect corpus, 10.82M parameter layout, causal invariance, and checkpoint metadata
+PYTHONPATH=src python3 -m gpt_model.cli info
+
+# Generate with custom prompts, top-k, top-p (nucleus), repetition penalty, or --greedy
+PYTHONPATH=src python3 -m gpt_model.cli generate \
+  --weights model_weights/transformer_model_weights.pth \
+  --prompt "Ayanokoji " --max-new-tokens 300 --top-k 40 --top-p 0.9 --temperature 0.85
+
+# Evaluate validation NLL, perplexity, bits per character, and accuracy
+PYTHONPATH=src python3 -m gpt_model.cli eval \
+  --weights model_weights/transformer_model_weights.pth --split val --max-chunks 32
+
+# Train a custom model (with either Char or trainable BPE tokenizer) & save bundle checkpoint
+PYTHONPATH=src python3 -m gpt_model.cli train --tokenizer bpe --bpe-vocab-size 320 --save checkpoints/bpe.pt
+
+# Inspect causal invariance, attention entropy, and weight health on a prompt
+PYTHONPATH=src python3 -m gpt_model.cli diagnostics --weights model_weights/transformer_model_weights.pth
 ```
 
-### 3. Run Inference, Evaluation, or Training
+### 3. Standalone Scripts, Benchmarks & Automated Tests
 
 ```bash
-# Generate 1,000 characters using the pre-trained model weights
-python test.py
-
-# Evaluate train/validation loss and perplexity on the saved checkpoint
-python evaluate.py
-
-# Train the model from scratch (5,000 iterations by default)
-python main.py
+python3 src/gpt_model/test.py --prompt "Suzune " --top-k 40 --temperature 0.8
+python3 src/gpt_model/evaluate.py --eval-iters 50
+PYTHONPATH=src python3 -m gpt_model.benchmark --presets tiny small --steps 10
+python3 scripts/plot_training.py --out /tmp/loss.png
+python3 scripts/verify_repo.py
+make test                      # runs full pytest suite (tests/)
 ```
 
 ---
 
-## Future Improvements
+## Implemented Enhancements & Roadmap
 
-- Upgrade from character-level tokenization to **BPE / subword tokenization** (`tiktoken` or SentencePiece) for stronger long-range coherence.
-- Add **top-k / top-p (nucleus) sampling** and temperature scaling in `GPTLanguageModel.generate`.
-- Support **Apple Silicon MPS** (`torch.backends.mps.is_available()`) alongside CUDA in `config.py`.
-- Add checkpoint saving and CLI flags for custom prompts.
+- [x] **Byte-Pair Encoding (`BPETokenizer`):** UTF-8 byte-level BPE training, encoding, serialization, and compression stats in [`tokenizer.py`](src/gpt_model/tokenizer.py).
+- [x] **Advanced Decoding Strategies:** `top-k`, `top-p` (nucleus), `temperature`, `repetition_penalty`, greedy decoding, and token streaming in [`sampling.py`](src/gpt_model/sampling.py) & `GPTLanguageModel.generate`.
+- [x] **Apple Silicon MPS Support:** Automatic `CUDA -> MPS -> CPU` accelerator resolution via `get_default_device()` in [`config.py`](src/gpt_model/config.py).
+- [x] **Bundle Checkpointing & Custom-Prompt CLI:** Full config + tokenizer + weights serialization ([`checkpoint.py`](src/gpt_model/checkpoint.py)) and rich CLI workflows ([`cli.py`](src/gpt_model/cli.py)).
+- [x] **Diagnostics, Throughput Benchmark & Test Suite:** Grouped AdamW decay, warmup + cosine LR schedule, attention diagnostics, `scripts/verify_repo.py`, CI workflow, and automated `pytest` verification.
+- [ ] **KV-Cache Decoding & FlashAttention-2 Backend:** Optional cached key/value incremental decoding for fast long-context generation.
 
 ---
 
